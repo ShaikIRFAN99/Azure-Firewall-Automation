@@ -1,1 +1,13 @@
 
+{
+  "network_rule_collections": [
+    { "name": "net-spoke-to-spoke", "priority": 100, "action": "Allow", "rules": [] },
+    { "name": "net-spoke-to-onprem", "priority": 200, "action": "Allow", "rules": [] },
+    { "name": "net-spoke-to-internet", "priority": 300, "action": "Allow", "rules": [] }
+  ],
+  "application_rule_collections": [
+    { "name": "app-spoke-to-spoke", "priority": 400, "action": "Allow", "rules": [] },
+    { "name": "app-spoke-to-onprem", "priority": 500, "action": "Allow", "rules": [] },
+    { "name": "app-spoke-to-internet", "priority": 600, "action": "Allow", "rules": [] }
+  ]
+}
