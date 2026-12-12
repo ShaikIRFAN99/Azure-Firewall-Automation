@@ -17,6 +17,11 @@ locals {
 
   rule_endpoints = {
     # BEGIN_ENDPOINTS
+    "Irfan_TO_Neelu" = {
+      source_addresses      = ["10.10.1.5"]
+      destination_addresses = ["10.13.14.20"]
+      destination_fqdns     = []
+    }
     # END_ENDPOINTS
   }
 }
