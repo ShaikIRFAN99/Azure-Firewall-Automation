@@ -74,7 +74,7 @@ jobs:
           git checkout -b "$BRANCH_NAME"
           echo "BRANCH_NAME=$BRANCH_NAME" >> $GITHUB_ENV
 
-      - name: Update Firewall JSON & Terraform
+      - name: Update Firewall JSON & tfvars
         run: |
           python3 scripts/update_rule.py \
             --env "${{ inputs.environment }}" \
@@ -105,13 +105,13 @@ jobs:
           ARM_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
         run: |
           terraform init
-          terraform apply -auto-approve
+          terraform apply -var-file="${{ inputs.environment }}.tfvars" -auto-approve
 
       - name: Commit & Push New Branch
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add environments/${{ inputs.environment }}/firewall_rules.json environments/${{ inputs.environment }}/main.tf
+          git add environments/${{ inputs.environment }}/firewall_rules.json environments/${{ inputs.environment }}/${{ inputs.environment }}.tfvars
           git commit -m "feat(fw): add ${{ inputs.rule_type }} rule ${{ inputs.rule_name }} to ${{ inputs.rule_collection }}"
           git push -u origin "$BRANCH_NAME"
 
