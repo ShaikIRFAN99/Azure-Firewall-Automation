@@ -1,4 +1,3 @@
-
 terraform {
   required_providers {
     azurerm = {
@@ -67,4 +66,14 @@ resource "azurerm_firewall_policy_rule_collection_group" "automated" {
           destination_fqdns = local.rule_endpoints[rule.value.name].destination_fqdns
 
           dynamic "protocols" {
-            for_each = rule.value
+            for_each = rule.value.protocols
+            content {
+              type = protocols.value.type
+              port = protocols.value.port
+            }
+          }
+        }
+      }
+    }
+  }
+}
