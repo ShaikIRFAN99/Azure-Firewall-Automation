@@ -1,4 +1,3 @@
-
 {
   "network_rule_collections": [
     { "name": "net-spoke-to-spoke", "priority": 100, "action": "Allow", "rules": [] },
