@@ -1,0 +1,134 @@
+name: Add & Deploy Azure Firewall Rule
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 'Target Environment'
+        required: true
+        type: choice
+        options:
+          - dev
+          - qa
+          - prod
+      rule_type:
+        description: 'Rule Type'
+        required: true
+        type: choice
+        options:
+          - network
+          - application
+      rule_collection:
+        description: 'Rule Collection'
+        required: true
+        type: choice
+        options:
+          - spoke-to-internet
+          - spoke-to-onprem
+          - spoke-to-spoke
+      rule_name:
+        description: 'Rule Name (e.g., allow-web-to-sql)'
+        required: true
+        type: string
+      source:
+        description: 'Source IP(s) / CIDR(s) (comma-separated)'
+        required: true
+        type: string
+      destination:
+        description: 'Destination IP(s), CIDR(s), or FQDN(s) (comma-separated)'
+        required: true
+        type: string
+      ports:
+        description: 'Ports (comma-separated, e.g., 443,8443)'
+        required: true
+        type: string
+      protocol:
+        description: 'Protocol (TCP/UDP/Any for Network | Http/Https/Mssql for Application)'
+        required: true
+        type: choice
+        options:
+          - TCP
+          - UDP
+          - Any
+          - Https
+          - Http
+          - Mssql
+
+permissions:
+  contents: write
+  pull-requests: write
+  id-token: write
+
+jobs:
+  deploy-and-pr:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Main Branch
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Create New Branch from Main
+        run: |
+          BRANCH_NAME="fw/${{ inputs.environment }}-${{ inputs.rule_collection }}-${{ inputs.rule_name }}-${{ github.run_id }}"
+          git checkout -b "$BRANCH_NAME"
+          echo "BRANCH_NAME=$BRANCH_NAME" >> $GITHUB_ENV
+
+      - name: Update Firewall JSON & Terraform
+        run: |
+          python3 scripts/update_rule.py \
+            --env "${{ inputs.environment }}" \
+            --rule-type "${{ inputs.rule_type }}" \
+            --collection "${{ inputs.rule_collection }}" \
+            --name "${{ inputs.rule_name }}" \
+            --source "${{ inputs.source }}" \
+            --dest "${{ inputs.destination }}" \
+            --ports "${{ inputs.ports }}" \
+            --protocol "${{ inputs.protocol }}"
+
+      - name: Azure Login (OIDC)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+
+      - name: Terraform Init & Apply
+        working-directory: environments/${{ inputs.environment }}
+        env:
+          ARM_USE_OIDC: true
+          ARM_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          ARM_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          ARM_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+        run: |
+          terraform init
+          terraform apply -auto-approve
+
+      - name: Commit & Push New Branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add environments/${{ inputs.environment }}/firewall_rules.json environments/${{ inputs.environment }}/main.tf
+          git commit -m "feat(fw): add ${{ inputs.rule_type }} rule ${{ inputs.rule_name }} to ${{ inputs.rule_collection }}"
+          git push -u origin "$BRANCH_NAME"
+
+      - name: Create Pull Request
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh pr create \
+            --base main \
+            --head "$BRANCH_NAME" \
+            --title "Firewall Rule: ${{ inputs.rule_name }} (${{ inputs.rule_collection }} / ${{ inputs.environment }})" \
+            --body "### Firewall Rule Deployed
+          - **Environment:** \`${{ inputs.environment }}\`
+          - **Rule Type:** \`${{ inputs.rule_type }}\`
+          - **Rule Collection:** \`${{ inputs.rule_collection }}\`
+          - **Rule Name:** \`${{ inputs.rule_name }}\`
+          - **Source(s):** \`${{ inputs.source }}\`
+          - **Destination(s):** \`${{ inputs.destination }}\`
+          - **Ports:** \`${{ inputs.ports }}\`
+          - **Protocol:** \`${{ inputs.protocol }}\`"
