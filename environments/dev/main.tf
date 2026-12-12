@@ -12,13 +12,17 @@ provider "azurerm" {
   resource_provider_registrations = "none"
 }
 
+variable "rule_endpoints" {
+  type = map(object({
+    source_addresses      = list(string)
+    destination_addresses = list(string)
+    destination_fqdns     = list(string)
+  }))
+  default = {}
+}
+
 locals {
   fw_config = jsondecode(file("${path.module}/firewall_rules.json"))
-
-  rule_endpoints = {
-    # BEGIN_ENDPOINTS
-    # END_ENDPOINTS
-  }
 }
 
 data "azurerm_firewall_policy" "existing" {
@@ -44,9 +48,9 @@ resource "azurerm_firewall_policy_rule_collection_group" "automated" {
           name                  = rule.value.name
           protocols             = rule.value.protocols
           destination_ports     = rule.value.destination_ports
-          source_addresses      = local.rule_endpoints[rule.value.name].source_addresses
-          destination_addresses = length(local.rule_endpoints[rule.value.name].destination_addresses) > 0 ? local.rule_endpoints[rule.value.name].destination_addresses : null
-          destination_fqdns     = length(local.rule_endpoints[rule.value.name].destination_fqdns) > 0 ? local.rule_endpoints[rule.value.name].destination_fqdns : null
+          source_addresses      = var.rule_endpoints[rule.value.name].source_addresses
+          destination_addresses = length(var.rule_endpoints[rule.value.name].destination_addresses) > 0 ? var.rule_endpoints[rule.value.name].destination_addresses : null
+          destination_fqdns     = length(var.rule_endpoints[rule.value.name].destination_fqdns) > 0 ? var.rule_endpoints[rule.value.name].destination_fqdns : null
         }
       }
     }
@@ -63,8 +67,8 @@ resource "azurerm_firewall_policy_rule_collection_group" "automated" {
         for_each = application_rule_collection.value.rules
         content {
           name              = rule.value.name
-          source_addresses  = local.rule_endpoints[rule.value.name].source_addresses
-          destination_fqdns = local.rule_endpoints[rule.value.name].destination_fqdns
+          source_addresses  = var.rule_endpoints[rule.value.name].source_addresses
+          destination_fqdns = var.rule_endpoints[rule.value.name].destination_fqdns
 
           dynamic "protocols" {
             for_each = rule.value.protocols
